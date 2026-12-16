@@ -1,0 +1,82 @@
+name: Playwright BDD Tests
+
+on:
+  push:
+    branches: [ main, master, develop ]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Ambiente de ejecución'
+        required: true
+        default: 'desa'
+        type: choice
+        options:
+          - desa
+          - cert
+          - prod
+      role:
+        description: 'Rol de usuario'
+        required: true
+        default: 'admin'
+        type: choice
+        options:
+          - admin
+          - write
+          - read
+
+env:
+  # Si se ejecuta manualmente toma el input elegido; si es por push usa 'desa' y 'admin'
+  TARGET_ENV: ${{ github.event.inputs.environment || 'desa' }}
+  TARGET_ROLE: ${{ github.event.inputs.role || 'admin' }}
+
+jobs:
+  e2e-tests:
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. Descargar código del repositorio
+        uses: actions/checkout@v4
+
+      - name: 2. Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: 3. Instalar dependencias
+        run: npm ci
+
+      - name: 4. Instalar Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: 5. Obtener credenciales de todos los roles (${{ env.TARGET_ENV }}) desde Vault
+        uses: hashicorp/vault-action@v3
+        with:
+          url: ${{ secrets.VAULT_ADDR }}
+          token: ${{ secrets.VAULT_TOKEN }}
+          secrets: |
+            secret/data/qa/${{ env.TARGET_ENV }} demo-web-${{ env.TARGET_ENV }}-admin-username | demo_web_${{ env.TARGET_ENV }}_admin_username ;
+            secret/data/qa/${{ env.TARGET_ENV }} demo-web-${{ env.TARGET_ENV }}-admin-password | demo_web_${{ env.TARGET_ENV }}_admin_password ;
+            secret/data/qa/${{ env.TARGET_ENV }} demo-web-${{ env.TARGET_ENV }}-write-username | demo_web_${{ env.TARGET_ENV }}_write_username ;
+            secret/data/qa/${{ env.TARGET_ENV }} demo-web-${{ env.TARGET_ENV }}-write-password | demo_web_${{ env.TARGET_ENV }}_write_password ;
+            secret/data/qa/${{ env.TARGET_ENV }} demo-web-${{ env.TARGET_ENV }}-read-username  | demo_web_${{ env.TARGET_ENV }}_read_username ;
+            secret/data/qa/${{ env.TARGET_ENV }} demo-web-${{ env.TARGET_ENV }}-read-password  | demo_web_${{ env.TARGET_ENV }}_read_password;
+            secret/data/qa/${{ env.TARGET_ENV }} db-user | db_user ;
+            secret/data/qa/${{ env.TARGET_ENV }} db-password | db_password
+
+      - name: 6. Compilar BDD y ejecutar pruebas
+        env:
+          NODE_ENV: ${{ env.TARGET_ENV }}
+          ROLE: ${{ env.TARGET_ROLE }}
+        run: npx bddgen && npx playwright test --project=chromium
+
+      - name: 7. Subir evidencias
+        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: reporte-${{ env.TARGET_ENV }}-${{ env.TARGET_ROLE }}
+          path: |
+            playwright-report/
+            test-results/
+            screenshots/

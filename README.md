@@ -1,12 +1,5 @@
 # Ejecutar las pruebas
 
-Copia `.env.example` a `.env` y configura las credenciales de prueba válidas.
-Después, desde Git Bash:
+npx bddgen && NODE_ENV=desa ROLE=admin demo_web_desa_admin_username="metodio" demo_web_desa_admin_password="meto" npx playwright test --grep '@metodio'
 
-```bash
-npx bddgen
-NODE_ENV=desa ROLE=admin npx playwright test --grep '@metodio'
-```
-
-No guardes credenciales reales en el repositorio. En GitHub Actions, configúralas
-como secretos del repositorio.
+npx bddgen && NODE_ENV=desa ROLE=admin demo_web_desa_admin_username="metodio" demo_web_desa_admin_password="meto" db_user="METO" db_password="tu_password_bd" npx playwright test --grep '@metodio'
